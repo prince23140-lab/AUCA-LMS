@@ -1,0 +1,544 @@
+import React, { useState, useEffect } from 'react';
+import { Routes, Route, Navigate } from 'react-router-dom';
+import { 
+  Book as BookIcon, 
+  Users, 
+  CheckCircle, 
+  XCircle, 
+  Clock,
+  Plus,
+  BookOpen,
+  Search,
+  Check,
+  Edit,
+  Trash2,
+  X
+} from 'lucide-react';
+import api from '../api/api';
+
+const Dashboard = () => {
+  const user = JSON.parse(localStorage.getItem('user') || '{}');
+
+  return (
+    <Routes>
+      <Route path="books" element={<BookList user={user} />} />
+      <Route path="my-requests" element={<MyRequests />} />
+      <Route path="requests" element={<ManageRequests />} />
+      <Route path="students" element={<ManageUsers role="STUDENT" />} />
+      <Route path="librarians" element={<ManageUsers role="LIBRARIAN" />} />
+      <Route path="/" element={<Overview user={user} />} />
+    </Routes>
+  );
+};
+
+// --- Sub-Components ---
+
+const Overview = ({ user }: { user: any }) => {
+  return (
+    <div className="space-y-8">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <StatCard title="Total Books" value="1,240" icon={BookIcon} color="bg-primary" shadow="shadow-primary/20" />
+        <StatCard title="Active Borrows" value="86" icon={Clock} color="bg-amber-500" shadow="shadow-amber-500/20" />
+        <StatCard title="Total Students" value="450" icon={Users} color="bg-emerald-500" shadow="shadow-emerald-500/20" />
+      </div>
+      
+      <div className="bg-white p-8 rounded-[2rem] border border-slate-100 shadow-xl shadow-slate-200/50">
+        <h2 className="text-xl font-bold mb-6 flex items-center text-slate-800">
+          <Clock className="mr-2 text-primary" size={24} />
+          Recent Activity
+        </h2>
+        <div className="space-y-4">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="flex items-center p-5 bg-slate-50/50 rounded-2xl border border-transparent hover:border-primary/20 hover:bg-white transition-all cursor-default">
+              <div className="w-11 h-11 rounded-full bg-white flex items-center justify-center text-primary shadow-sm border border-slate-100">
+                <Check size={18} />
+              </div>
+              <div className="ml-4 flex-1">
+                <p className="text-sm font-bold text-slate-900">System Ready</p>
+                <p className="text-xs text-slate-500">Welcome to AUCA Library Management System</p>
+              </div>
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Just now</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const StatCard = ({ title, value, icon: Icon, color, shadow }: any) => (
+  <div className="bg-white p-8 rounded-[2rem] border border-slate-100 shadow-xl shadow-slate-200/50 flex items-center group hover:scale-[1.02] transition-all duration-300">
+    <div className={`w-16 h-16 ${color} rounded-2xl flex items-center justify-center text-white shadow-2xl ${shadow} group-hover:rotate-6 transition-transform`}>
+      <Icon size={32} />
+    </div>
+    <div className="ml-6">
+      <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1">{title}</p>
+      <p className="text-3xl font-bold text-slate-900">{value}</p>
+    </div>
+  </div>
+);
+
+// --- Modal Component ---
+const Modal = ({ isOpen, onClose, title, children }: any) => {
+  if (!isOpen) return null;
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-md p-4">
+      <div className="bg-white w-full max-w-md rounded-[2.5rem] shadow-2xl overflow-hidden animate-in zoom-in duration-200">
+        <div className="p-8 border-b border-slate-50 flex justify-between items-center bg-slate-50/30">
+          <h3 className="text-2xl font-bold text-slate-900">{title}</h3>
+          <button onClick={onClose} className="p-2 hover:bg-white rounded-xl text-slate-400 transition-colors shadow-sm">
+            <X size={20} />
+          </button>
+        </div>
+        <div className="p-8">
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const BookList = ({ user }: { user: any }) => {
+  const [books, setBooks] = useState<any[]>([]);
+  const [search, setSearch] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingBook, setEditingBook] = useState<any>(null);
+  const [formData, setFormData] = useState({ title: '', author: '', isbn: '', totalQuantity: 1 });
+
+  useEffect(() => {
+    fetchBooks();
+  }, [search]);
+
+  const fetchBooks = async () => {
+    try {
+      const res = await api.get(`/books?search=${search}`);
+      setBooks(res.data.books);
+    } catch (err) {
+      console.error('Failed to fetch books');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      if (editingBook) {
+        await api.put(`/books/${editingBook.id}`, formData);
+      } else {
+        await api.post('/books', formData);
+      }
+      fetchBooks();
+      setIsModalOpen(false);
+      setEditingBook(null);
+      setFormData({ title: '', author: '', isbn: '', totalQuantity: 1 });
+    } catch (err: any) {
+      alert(err.response?.data?.message || 'Action failed');
+    }
+  };
+
+  const handleDelete = async (id: number) => {
+    if (!window.confirm('Are you sure you want to delete this book?')) return;
+    try {
+      await api.delete(`/books/${id}`);
+      fetchBooks();
+    } catch (err: any) {
+      alert(err.response?.data?.message || 'Delete failed');
+    }
+  };
+
+  const openEditModal = (book: any) => {
+    setEditingBook(book);
+    setFormData({ title: book.title, author: book.author, isbn: book.isbn, totalQuantity: book.totalQuantity });
+    setIsModalOpen(true);
+  };
+
+  const handleRequestBorrow = async (bookId: number) => {
+    try {
+      await api.post('/borrow/request', { bookId });
+      alert('Request sent successfully!');
+    } catch (err: any) {
+      alert(err.response?.data?.message || 'Failed to request book');
+    }
+  };
+
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="relative max-w-md w-full group">
+          <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-primary transition-colors" size={20} />
+          <input 
+            type="text" 
+            placeholder="Search by title, author, or ISBN..." 
+            className="w-full pl-12 pr-4 py-4 bg-white border border-slate-200 rounded-[1.5rem] focus:outline-none focus:ring-2 focus:ring-primary shadow-xl shadow-slate-200/50 transition-all"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+        {user.role !== 'STUDENT' && (
+          <button 
+            onClick={() => { setEditingBook(null); setFormData({ title: '', author: '', isbn: '', totalQuantity: 1 }); setIsModalOpen(true); }}
+            className="flex items-center space-x-2 bg-primary text-white px-8 py-4 rounded-[1.5rem] font-bold shadow-xl shadow-primary/30 hover:bg-primary-dark hover:-translate-y-0.5 transition-all active:scale-95"
+          >
+            <Plus size={22} />
+            <span>Add New Book</span>
+          </button>
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-8">
+        {books.map((book) => (
+          <div key={book.id} className="bg-white p-8 rounded-[2.5rem] border border-slate-50 shadow-xl shadow-slate-200/50 hover:shadow-2xl hover:shadow-primary/10 hover:-translate-y-2 transition-all duration-500 group relative overflow-hidden">
+            <div className="absolute top-0 right-0 w-32 h-32 bg-primary/5 rounded-bl-[5rem] -mr-16 -mt-16 group-hover:scale-150 transition-transform duration-700" />
+            
+            <div className="flex justify-between items-start mb-8 relative z-10">
+              <div className="w-16 h-16 bg-primary/10 rounded-2xl flex items-center justify-center text-primary group-hover:bg-primary group-hover:text-white transition-all duration-300">
+                <BookOpen size={32} />
+              </div>
+              {user.role !== 'STUDENT' && (
+                <div className="flex space-x-1">
+                  <button onClick={() => openEditModal(book)} className="p-2.5 text-slate-400 hover:text-primary hover:bg-primary/5 rounded-xl transition-all"><Edit size={18} /></button>
+                  <button onClick={() => handleDelete(book.id)} className="p-2.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-xl transition-all"><Trash2 size={18} /></button>
+                </div>
+              )}
+            </div>
+            
+            <div className="relative z-10">
+              <h3 className="text-xl font-bold text-slate-900 mb-2 truncate group-hover:text-primary transition-colors">{book.title}</h3>
+              <p className="text-slate-500 mb-8 font-medium italic">by {book.author}</p>
+              
+              <div className="flex items-center justify-between pt-8 border-t border-slate-100">
+                <div className="flex flex-col">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.2em] mb-2">Availability</span>
+                  <div className="flex items-center">
+                    <div className={`w-2 h-2 rounded-full mr-2 ${book.availableQuantity > 0 ? 'bg-emerald-500 animate-pulse' : 'bg-red-500'}`} />
+                    <span className={`text-sm font-bold ${book.availableQuantity > 0 ? 'text-emerald-600' : 'text-red-500'}`}>
+                      {book.availableQuantity} / {book.totalQuantity}
+                    </span>
+                  </div>
+                </div>
+                {user.role === 'STUDENT' && (
+                  <button 
+                    disabled={book.availableQuantity <= 0}
+                    onClick={() => handleRequestBorrow(book.id)}
+                    className="bg-primary text-white px-6 py-3 rounded-2xl text-sm font-bold hover:bg-primary-dark transition-all disabled:opacity-50 shadow-lg shadow-primary/20 active:scale-95"
+                  >
+                    Borrow
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title={editingBook ? 'Edit Book Information' : 'Register New Book'}>
+        <form onSubmit={handleSave} className="space-y-5">
+          <div className="space-y-1">
+            <label className="text-xs font-bold text-slate-400 uppercase tracking-widest block ml-1">Book Title</label>
+            <input required className="w-full px-5 py-3.5 bg-slate-50 border border-slate-100 rounded-2xl focus:ring-2 focus:ring-primary focus:bg-white outline-none transition-all shadow-sm" value={formData.title} onChange={e => setFormData({...formData, title: e.target.value})} />
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-bold text-slate-400 uppercase tracking-widest block ml-1">Author Name</label>
+            <input required className="w-full px-5 py-3.5 bg-slate-50 border border-slate-100 rounded-2xl focus:ring-2 focus:ring-primary focus:bg-white outline-none transition-all shadow-sm" value={formData.author} onChange={e => setFormData({...formData, author: e.target.value})} />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-1">
+              <label className="text-xs font-bold text-slate-400 uppercase tracking-widest block ml-1">ISBN</label>
+              <input required className="w-full px-5 py-3.5 bg-slate-50 border border-slate-100 rounded-2xl focus:ring-2 focus:ring-primary focus:bg-white outline-none transition-all shadow-sm" value={formData.isbn} onChange={e => setFormData({...formData, isbn: e.target.value})} />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-bold text-slate-400 uppercase tracking-widest block ml-1">Quantity</label>
+              <input type="number" min="1" required className="w-full px-5 py-3.5 bg-slate-50 border border-slate-100 rounded-2xl focus:ring-2 focus:ring-primary focus:bg-white outline-none transition-all shadow-sm" value={formData.totalQuantity} onChange={e => setFormData({...formData, totalQuantity: parseInt(e.target.value)})} />
+            </div>
+          </div>
+          <button type="submit" className="w-full py-4 bg-primary text-white rounded-2xl font-bold shadow-xl shadow-primary/30 hover:bg-primary-dark transition-all mt-6 active:scale-95">
+            {editingBook ? 'Save Changes' : 'Add to Collection'}
+          </button>
+        </form>
+      </Modal>
+    </div>
+  );
+};
+
+const MyRequests = () => {
+  const [requests, setRequests] = useState<any[]>([]);
+
+  useEffect(() => {
+    fetchMyRequests();
+  }, []);
+
+  const fetchMyRequests = async () => {
+    try {
+      const res = await api.get('/borrow/my-requests');
+      setRequests(res.data.requests);
+    } catch (err) {
+      console.error('Failed to fetch requests');
+    }
+  };
+
+  const getStatusColor = (status: string) => {
+    switch (status) {
+      case 'APPROVED': return 'text-emerald-600 bg-emerald-50 border-emerald-100';
+      case 'PENDING': return 'text-amber-600 bg-amber-50 border-amber-100';
+      case 'REJECTED': return 'text-red-600 bg-red-50 border-red-100';
+      case 'RETURNED': return 'text-blue-600 bg-blue-50 border-blue-100';
+      default: return 'text-slate-600 bg-slate-50 border-slate-100';
+    }
+  };
+
+  return (
+    <div className="bg-white rounded-[2.5rem] border border-slate-100 shadow-xl shadow-slate-200/50 overflow-hidden">
+      <div className="p-10 border-b border-slate-50 bg-slate-50/20">
+        <h2 className="text-2xl font-bold text-slate-800 flex items-center">
+          <Clock className="mr-3 text-primary" size={28} />
+          My Borrow History
+        </h2>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-left">
+          <thead>
+            <tr className="bg-slate-50/50">
+              <th className="px-10 py-5 text-xs font-bold text-slate-400 uppercase tracking-[0.2em]">Book Details</th>
+              <th className="px-10 py-5 text-xs font-bold text-slate-400 uppercase tracking-[0.2em]">Requested On</th>
+              <th className="px-10 py-5 text-xs font-bold text-slate-400 uppercase tracking-[0.2em]">Current Status</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-50">
+            {requests.map((req) => (
+              <tr key={req.id} className="hover:bg-slate-50/30 transition-colors">
+                <td className="px-10 py-6">
+                  <div className="flex items-center">
+                    <div className="w-10 h-10 rounded-xl bg-primary/5 flex items-center justify-center text-primary mr-4">
+                      <BookOpen size={20} />
+                    </div>
+                    <div>
+                      <p className="font-bold text-slate-900">{req.book.title}</p>
+                      <p className="text-xs text-slate-500 font-medium">{req.book.author}</p>
+                    </div>
+                  </div>
+                </td>
+                <td className="px-10 py-6 text-sm text-slate-600 font-semibold">
+                  {new Date(req.createdAt).toLocaleDateString(undefined, { dateStyle: 'long' })}
+                </td>
+                <td className="px-10 py-6">
+                  <span className={`px-5 py-2 rounded-full text-xs font-bold uppercase tracking-widest border ${getStatusColor(req.status)} shadow-sm`}>
+                    {req.status}
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+};
+
+const ManageRequests = () => {
+  const [requests, setRequests] = useState<any[]>([]);
+
+  useEffect(() => {
+    fetchRequests();
+  }, []);
+
+  const fetchRequests = async () => {
+    try {
+      const res = await api.get('/borrow');
+      setRequests(res.data.requests);
+    } catch (err) {
+      console.error('Failed to fetch requests');
+    }
+  };
+
+  const handleAction = async (id: number, action: string) => {
+    try {
+      await api.put(`/borrow/${id}/${action}`);
+      fetchRequests();
+    } catch (err: any) {
+      alert(err.response?.data?.message || 'Action failed');
+    }
+  };
+
+  return (
+    <div className="bg-white rounded-[2.5rem] border border-slate-100 shadow-xl shadow-slate-200/50 overflow-hidden">
+      <div className="p-10 border-b border-slate-50 bg-slate-50/20">
+        <h2 className="text-2xl font-bold text-slate-800 flex items-center">
+          <CheckCircle className="mr-3 text-primary" size={28} />
+          Incoming Requests
+        </h2>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-left">
+          <thead>
+            <tr className="bg-slate-50/50">
+              <th className="px-10 py-5 text-xs font-bold text-slate-400 uppercase tracking-[0.2em]">Student</th>
+              <th className="px-10 py-5 text-xs font-bold text-slate-400 uppercase tracking-[0.2em]">Book</th>
+              <th className="px-10 py-5 text-xs font-bold text-slate-400 uppercase tracking-[0.2em]">Action Center</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-50">
+            {requests.map((req) => (
+              <tr key={req.id} className="hover:bg-slate-50/30 transition-colors">
+                <td className="px-10 py-6">
+                  <div className="flex items-center">
+                    <div className="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center text-slate-500 mr-4 font-bold shadow-sm">
+                      {req.student.name.charAt(0)}
+                    </div>
+                    <div>
+                      <p className="font-bold text-slate-900">{req.student.name}</p>
+                      <p className="text-xs text-slate-400 font-medium italic">{req.student.email}</p>
+                    </div>
+                  </div>
+                </td>
+                <td className="px-10 py-6 font-bold text-slate-700">{req.book.title}</td>
+                <td className="px-10 py-6">
+                  <div className="flex space-x-3">
+                    {req.status === 'PENDING' && (
+                      <>
+                        <button onClick={() => handleAction(req.id, 'approve')} className="flex items-center space-x-2 px-5 py-2.5 bg-emerald-500 text-white rounded-xl hover:bg-emerald-600 transition-all shadow-lg shadow-emerald-500/20 font-bold text-xs"><CheckCircle size={16} /> <span>Approve</span></button>
+                        <button onClick={() => handleAction(req.id, 'reject')} className="flex items-center space-x-2 px-5 py-2.5 bg-red-500 text-white rounded-xl hover:bg-red-600 transition-all shadow-lg shadow-red-500/20 font-bold text-xs"><XCircle size={16} /> <span>Reject</span></button>
+                      </>
+                    )}
+                    {req.status === 'APPROVED' && (
+                      <button onClick={() => handleAction(req.id, 'return')} className="flex items-center space-x-2 px-6 py-2.5 bg-primary text-white rounded-xl hover:bg-primary-dark transition-all shadow-lg shadow-primary/20 font-bold text-xs">
+                        <BookOpen size={16} />
+                        <span>Confirm Return</span>
+                      </button>
+                    )}
+                    {req.status === 'RETURNED' && (
+                      <span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-4 py-2 rounded-full uppercase tracking-widest border border-emerald-100">Completed</span>
+                    )}
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+};
+
+const ManageUsers = ({ role }: { role: string }) => {
+  const [users, setUsers] = useState<any[]>([]);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingUser, setEditingUser] = useState<any>(null);
+  const [formData, setFormData] = useState({ name: '', email: '', password: '' });
+
+  useEffect(() => {
+    fetchUsers();
+  }, [role]);
+
+  const fetchUsers = async () => {
+    try {
+      const endpoint = role === 'STUDENT' ? '/users/students' : '/users/librarians';
+      const res = await api.get(endpoint);
+      setUsers(res.data[role.toLowerCase() + 's']);
+    } catch (err) {
+      console.error('Failed to fetch users');
+    }
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const endpoint = role === 'STUDENT' ? '/users/students' : '/users/librarians';
+      if (editingUser) {
+        await api.put(`${endpoint}/${editingUser.id}`, formData);
+      } else {
+        await api.post(endpoint, formData);
+      }
+      fetchUsers();
+      setIsModalOpen(false);
+      setEditingUser(null);
+      setFormData({ name: '', email: '', password: '' });
+    } catch (err: any) {
+      alert(err.response?.data?.message || 'Action failed');
+    }
+  };
+
+  const handleDelete = async (id: number) => {
+    if (!window.confirm('Are you sure?')) return;
+    try {
+      const endpoint = role === 'STUDENT' ? '/users/students' : '/users/librarians';
+      await api.delete(`${endpoint}/${id}`);
+      fetchUsers();
+    } catch (err: any) {
+      alert(err.response?.data?.message || 'Delete failed');
+    }
+  };
+
+  return (
+    <div className="bg-white rounded-[2.5rem] border border-slate-100 shadow-xl shadow-slate-200/50 overflow-hidden">
+      <div className="p-10 border-b border-slate-50 bg-slate-50/20 flex justify-between items-center">
+        <h2 className="text-2xl font-bold text-slate-800 flex items-center">
+          <Users className="mr-3 text-primary" size={28} />
+          {role} Directory
+        </h2>
+        <button 
+          onClick={() => { setEditingUser(null); setFormData({ name: '', email: '', password: '' }); setIsModalOpen(true); }}
+          className="flex items-center space-x-2 bg-primary text-white px-6 py-3 rounded-2xl text-sm font-bold shadow-xl shadow-primary/30 hover:bg-primary-dark transition-all"
+        >
+          <Plus size={20} />
+          <span>Register {role}</span>
+        </button>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-left">
+          <thead>
+            <tr className="bg-slate-50/50">
+              <th className="px-10 py-5 text-xs font-bold text-slate-400 uppercase tracking-[0.2em]">Full Name</th>
+              <th className="px-10 py-5 text-xs font-bold text-slate-400 uppercase tracking-[0.2em]">Official Email</th>
+              <th className="px-10 py-5 text-xs font-bold text-slate-400 uppercase tracking-[0.2em]">Management</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-50">
+            {users.map((u) => (
+              <tr key={u.id} className="hover:bg-slate-50/30 transition-colors">
+                <td className="px-10 py-6">
+                  <div className="flex items-center">
+                    <div className="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center text-slate-600 mr-4 font-bold shadow-sm">
+                      {u.name.charAt(0)}
+                    </div>
+                    <span className="font-bold text-slate-900">{u.name}</span>
+                  </div>
+                </td>
+                <td className="px-10 py-6 text-slate-600 font-medium">{u.email}</td>
+                <td className="px-10 py-6">
+                  <div className="flex space-x-3">
+                    <button onClick={() => { setEditingUser(u); setFormData({ name: u.name, email: u.email, password: '' }); setIsModalOpen(true); }} className="p-3 text-slate-400 hover:text-primary hover:bg-primary/5 rounded-xl transition-all shadow-sm"><Edit size={18} /></button>
+                    <button onClick={() => handleDelete(u.id)} className="p-3 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-xl transition-all shadow-sm"><Trash2 size={18} /></button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title={editingUser ? `Update ${role} Info` : `New ${role} Registration`}>
+        <form onSubmit={handleSave} className="space-y-5">
+          <div className="space-y-1">
+            <label className="text-xs font-bold text-slate-400 uppercase tracking-widest block ml-1">Full Legal Name</label>
+            <input required className="w-full px-5 py-3.5 bg-slate-50 border border-slate-100 rounded-2xl outline-none focus:ring-2 focus:ring-primary focus:bg-white transition-all shadow-sm" value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} />
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-bold text-slate-400 uppercase tracking-widest block ml-1">Institutional Email</label>
+            <input type="email" required className="w-full px-5 py-3.5 bg-slate-50 border border-slate-100 rounded-2xl outline-none focus:ring-2 focus:ring-primary focus:bg-white transition-all shadow-sm" value={formData.email} onChange={e => setFormData({...formData, email: e.target.value})} />
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-bold text-slate-400 uppercase tracking-widest block ml-1">{editingUser ? 'Reset Password (Optional)' : 'Security Password'}</label>
+            <input type="password" required={!editingUser} className="w-full px-5 py-3.5 bg-slate-50 border border-slate-100 rounded-2xl outline-none focus:ring-2 focus:ring-primary focus:bg-white transition-all shadow-sm" value={formData.password} onChange={e => setFormData({...formData, password: e.target.value})} />
+          </div>
+          <button type="submit" className="w-full py-4 bg-primary text-white rounded-2xl font-bold mt-6 shadow-xl shadow-primary/30 hover:bg-primary-dark transition-all active:scale-95">
+            {editingUser ? 'Commit Changes' : 'Confirm Registration'}
+          </button>
+        </form>
+      </Modal>
+    </div>
+  );
+};
+
+export default Dashboard;

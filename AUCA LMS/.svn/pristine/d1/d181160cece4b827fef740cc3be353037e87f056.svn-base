@@ -1,0 +1,11 @@
+import { Router } from 'express';
+import { statsController } from '../controllers/stats.controller';
+import { authenticate } from '../middlewares/auth';
+
+const router = Router();
+
+// All stats routes are protected
+router.get('/dashboard', authenticate, statsController.getDashboardStats);
+router.get('/catalog', authenticate, statsController.getCatalogStats);
+
+export default router;

@@ -1,0 +1,213 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.borrowController = void 0;
+const prisma_1 = require("../utils/prisma");
+exports.borrowController = {
+    // Student requests to borrow a book
+    async requestBorrow(req, res) {
+        try {
+            const studentId = req.user.userId;
+            const { bookId } = req.body;
+            // 1. Verify the book exists
+            const book = await prisma_1.prisma.book.findUnique({ where: { id: bookId } });
+            if (!book) {
+                return res.status(404).json({ message: 'Book not found' });
+            }
+            // 2. Check if the book has available quantity
+            // "if they are out of quantity and all are borrowed you can’t be able to borrow them"
+            if (book.availableQuantity <= 0) {
+                return res.status(400).json({ message: 'This book is currently out of stock or all copies are borrowed.' });
+            }
+            // 3. Check if the student already requested or borrowed this book
+            const existingRequest = await prisma_1.prisma.borrowRequest.findFirst({
+                where: {
+                    studentId,
+                    bookId,
+                    status: { in: ['PENDING', 'APPROVED'] },
+                },
+            });
+            if (existingRequest) {
+                return res.status(400).json({ message: 'You have already requested or currently have this book.' });
+            }
+            // 4. Create a new borrow request
+            // We don't decrement available quantity yet until Librarian approves.
+            const request = await prisma_1.prisma.borrowRequest.create({
+                data: {
+                    studentId,
+                    bookId,
+                    status: 'PENDING',
+                },
+            });
+            return res.status(201).json({ message: 'Borrow request submitted successfully.', request });
+        }
+        catch (error) {
+            console.error('Request borrow error:', error);
+            return res.status(500).json({ message: 'Internal server error' });
+        }
+    },
+    // View all borrow requests (Librarian/Admin)
+    async getAllRequests(req, res) {
+        try {
+            const requests = await prisma_1.prisma.borrowRequest.findMany({
+                include: {
+                    student: { select: { id: true, name: true, email: true } },
+                    book: { select: { id: true, title: true, author: true } },
+                },
+                orderBy: { createdAt: 'desc' },
+            });
+            return res.json({ requests });
+        }
+        catch (error) {
+            console.error('Get all requests error:', error);
+            return res.status(500).json({ message: 'Internal server error' });
+        }
+    },
+    // View my borrow requests (Student)
+    async getMyRequests(req, res) {
+        try {
+            const studentId = req.user.userId;
+            const requests = await prisma_1.prisma.borrowRequest.findMany({
+                where: { studentId },
+                include: {
+                    book: { select: { id: true, title: true, author: true } },
+                },
+                orderBy: { createdAt: 'desc' },
+            });
+            return res.json({ requests });
+        }
+        catch (error) {
+            console.error('Get my requests error:', error);
+            return res.status(500).json({ message: 'Internal server error' });
+        }
+    },
+    // Librarian approves a request
+    async approveRequest(req, res) {
+        try {
+            const requestId = parseInt(req.params.id);
+            // We use a database transaction to ensure atomicity
+            const result = await prisma_1.prisma.$transaction(async (tx) => {
+                const borrowReq = await tx.borrowRequest.findUnique({
+                    where: { id: requestId },
+                    include: { book: true }
+                });
+                if (!borrowReq) {
+                    throw new Error('Request not found');
+                }
+                if (borrowReq.status !== 'PENDING') {
+                    throw new Error('Request is not in PENDING state');
+                }
+                // Check availability again (in case it changed between request and approval)
+                if (borrowReq.book.availableQuantity <= 0) {
+                    throw new Error('Book is no longer available');
+                }
+                // Update the request status
+                const updatedRequest = await tx.borrowRequest.update({
+                    where: { id: requestId },
+                    data: { status: 'APPROVED' },
+                });
+                // Decrement the book's available quantity
+                await tx.book.update({
+                    where: { id: borrowReq.bookId },
+                    data: { availableQuantity: { decrement: 1 } },
+                });
+                // Send a notification to the student
+                await tx.notification.create({
+                    data: {
+                        userId: borrowReq.studentId,
+                        message: `Your request to borrow "${borrowReq.book.title}" has been approved. Please go pick it up.`,
+                    },
+                });
+                return updatedRequest;
+            });
+            return res.json({ message: 'Request approved successfully', request: result });
+        }
+        catch (error) {
+            console.error('Approve request error:', error);
+            if (error.message === 'Request not found')
+                return res.status(404).json({ message: error.message });
+            if (error.message === 'Request is not in PENDING state' || error.message === 'Book is no longer available') {
+                return res.status(400).json({ message: error.message });
+            }
+            return res.status(500).json({ message: 'Internal server error' });
+        }
+    },
+    // Librarian marks the book as returned
+    async returnBook(req, res) {
+        try {
+            const requestId = parseInt(req.params.id);
+            const result = await prisma_1.prisma.$transaction(async (tx) => {
+                const borrowReq = await tx.borrowRequest.findUnique({
+                    where: { id: requestId },
+                    include: { book: true }
+                });
+                if (!borrowReq) {
+                    throw new Error('Request not found');
+                }
+                if (borrowReq.status !== 'APPROVED') {
+                    throw new Error('Only approved (borrowed) books can be returned');
+                }
+                // Mark as returned and set returnDate
+                const updatedRequest = await tx.borrowRequest.update({
+                    where: { id: requestId },
+                    data: {
+                        status: 'RETURNED',
+                        returnDate: new Date()
+                    },
+                });
+                // Increment the book's available quantity
+                await tx.book.update({
+                    where: { id: borrowReq.bookId },
+                    data: { availableQuantity: { increment: 1 } },
+                });
+                // Send a notification to the student about successful return
+                await tx.notification.create({
+                    data: {
+                        userId: borrowReq.studentId,
+                        message: `Your return of "${borrowReq.book.title}" has been confirmed by the librarian. Thank you!`,
+                    },
+                });
+                return updatedRequest;
+            });
+            return res.json({ message: 'Book marked as returned successfully', request: result });
+        }
+        catch (error) {
+            console.error('Return book error:', error);
+            if (error.message === 'Request not found')
+                return res.status(404).json({ message: error.message });
+            if (error.message === 'Only approved (borrowed) books can be returned')
+                return res.status(400).json({ message: error.message });
+            return res.status(500).json({ message: 'Internal server error' });
+        }
+    },
+    // Reject Request (Optional but good to have)
+    async rejectRequest(req, res) {
+        try {
+            const requestId = parseInt(req.params.id);
+            const result = await prisma_1.prisma.$transaction(async (tx) => {
+                const borrowReq = await tx.borrowRequest.findUnique({
+                    where: { id: requestId },
+                    include: { book: true }
+                });
+                if (!borrowReq || borrowReq.status !== 'PENDING') {
+                    throw new Error('Invalid request or not in PENDING state');
+                }
+                const updatedRequest = await tx.borrowRequest.update({
+                    where: { id: requestId },
+                    data: { status: 'REJECTED' },
+                });
+                await tx.notification.create({
+                    data: {
+                        userId: borrowReq.studentId,
+                        message: `Your request to borrow "${borrowReq.book.title}" has been rejected.`,
+                    },
+                });
+                return updatedRequest;
+            });
+            return res.json({ message: 'Request rejected', request: result });
+        }
+        catch (error) {
+            console.error('Reject request error:', error);
+            return res.status(400).json({ message: error.message || 'Internal server error' });
+        }
+    }
+};

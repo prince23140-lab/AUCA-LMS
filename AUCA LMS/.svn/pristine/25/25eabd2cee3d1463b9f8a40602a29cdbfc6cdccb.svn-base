@@ -1,0 +1,75 @@
+import { Request, Response } from 'express';
+import { prisma } from '../utils/prisma';
+
+export const statsController = {
+  // Get main dashboard stats
+  async getDashboardStats(req: Request, res: Response) {
+    try {
+      // 1. Total Books (SUM of totalQuantity)
+      const bookData = await prisma.book.aggregate({
+        _sum: {
+          totalQuantity: true,
+          availableQuantity: true
+        },
+        _count: {
+            id: true
+        }
+      });
+
+      const totalBooks = bookData._sum.totalQuantity || 0;
+      const availableBooks = bookData._sum.availableQuantity || 0;
+
+      // 2. Active Borrows (Count of requests with status 'APPROVED')
+      const activeBorrows = await prisma.borrowRequest.count({
+        where: { status: 'APPROVED' }
+      });
+
+      // 3. Total Students (Count of users with role 'STUDENT')
+      const totalStudents = await prisma.user.count({
+        where: { role: 'STUDENT' }
+      });
+
+      return res.json({
+        totalBooks,
+        activeBorrows,
+        totalStudents,
+        availableBooks,
+        totalTitles: bookData._count.id
+      });
+    } catch (error) {
+      console.error('Get dashboard stats error:', error);
+      return res.status(500).json({ message: 'Internal server error' });
+    }
+  },
+
+  // Get catalog specific stats
+  async getCatalogStats(req: Request, res: Response) {
+    try {
+      // 1. Total Books (Total copies)
+      const bookData = await prisma.book.aggregate({
+        _sum: {
+          totalQuantity: true
+        }
+      });
+
+      // 2. Borrowed Books (Count of APPROVED requests)
+      const borrowedBooks = await prisma.borrowRequest.count({
+        where: { status: 'APPROVED' }
+      });
+
+      // 3. Returned Books (Count of RETURNED requests)
+      const returnedBooks = await prisma.borrowRequest.count({
+        where: { status: 'RETURNED' }
+      });
+
+      return res.json({
+        totalBooks: bookData._sum.totalQuantity || 0,
+        borrowedBooks,
+        returnedBooks
+      });
+    } catch (error) {
+      console.error('Get catalog stats error:', error);
+      return res.status(500).json({ message: 'Internal server error' });
+    }
+  }
+};

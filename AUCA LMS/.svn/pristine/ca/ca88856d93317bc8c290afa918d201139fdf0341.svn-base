@@ -1,0 +1,82 @@
+import React from 'react';
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import Login from './pages/Login';
+import Register from './pages/Register';
+import Layout from './components/Layout';
+import Dashboard from './pages/Dashboard';
+
+// Role-based protection wrapper
+const ProtectedRoute = ({ children, allowedRoles }: { children: React.ReactNode, allowedRoles: string[] }) => {
+  const token = localStorage.getItem('token');
+  const user = JSON.parse(localStorage.getItem('user') || '{}');
+
+  if (!token) return <Navigate to="/login" />;
+  
+  // If the user role is not allowed on this specific port, they should be blocked
+  if (!allowedRoles.includes(user.role?.toUpperCase())) {
+    return <div className="min-h-screen flex items-center justify-center bg-slate-50 p-8">
+      <div className="text-center p-12 bg-white rounded-[3rem] shadow-2xl border border-slate-100 max-w-md">
+        <h2 className="text-3xl font-bold text-slate-900 mb-4">Access Denied</h2>
+        <p className="text-slate-500 mb-8">Your account does not have permission to access this portal.</p>
+        <button onClick={() => { localStorage.clear(); window.location.href = '/login'; }} className="bg-primary text-white px-8 py-3 rounded-2xl font-bold">
+          Go to Login
+        </button>
+      </div>
+    </div>;
+  }
+
+  return <Layout>{children}</Layout>;
+};
+
+function App() {
+  return (
+    <Router>
+      <Routes>
+        <Route path="/login" element={<Login />} />
+        <Route path="/register" element={<Register />} />
+        
+        {/* Admin Portal (Port 9000) */}
+        <Route 
+          path="/admin/*" 
+          element={
+            <ProtectedRoute allowedRoles={['ADMIN']}>
+              <Dashboard />
+            </ProtectedRoute>
+          } 
+        />
+
+        {/* Librarian Portal (Port 8000) */}
+        <Route 
+          path="/librarian/*" 
+          element={
+            <ProtectedRoute allowedRoles={['LIBRARIAN']}>
+              <Dashboard />
+            </ProtectedRoute>
+          } 
+        />
+
+        {/* Student Portal (Port 5173) */}
+        <Route 
+          path="/student/*" 
+          element={
+            <ProtectedRoute allowedRoles={['STUDENT']}>
+              <Dashboard />
+            </ProtectedRoute>
+          } 
+        />
+
+        <Route path="/" element={<HomeRedirect />} />
+      </Routes>
+    </Router>
+  );
+}
+
+const HomeRedirect = () => {
+  const user = JSON.parse(localStorage.getItem('user') || '{}');
+  if (!user.role) return <Navigate to="/login" />;
+  
+  // Just navigate to the correct path on the CURRENT port
+  return <Navigate to={`/${user.role.toLowerCase()}`} />;
+};
+
+export default App;

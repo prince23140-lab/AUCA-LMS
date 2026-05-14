@@ -1,0 +1,121 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  LIBRARIAN
+  STUDENT
+}
+
+enum RequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  RETURNED
+}
+
+/// ACADEMIC STRUCTURE: DEPARTMENTS
+/// Represents top-level academic units (e.g. "Department of IT").
+model Department {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  faculties Faculty[]    // A department can have multiple faculties
+  users     User[]       // A department can have many students/staff
+}
+
+/// ACADEMIC STRUCTURE: FACULTIES
+/// Represents sub-units within a department (e.g. "Software Engineering").
+model Faculty {
+  id           Int        @id @default(autoincrement())
+  name         String
+  departmentId Int
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  // Relationship: Each faculty belongs to exactly one department
+  department Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  users      User[]
+
+  @@unique([name, departmentId]) // Prevent duplicate faculty names within the same department
+}
+
+/// SYSTEM USERS
+/// Handles Admins, Librarians, and Students.
+model User {
+  id           Int      @id @default(autoincrement())
+  email        String   @unique
+  password     String
+  name         String
+  studentId    String?  @unique // Optional 5-digit ID (Students only)
+  role         Role     @default(STUDENT)
+  
+  // Academic Links (Students only)
+  departmentId Int?
+  facultyId    Int?
+  
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Relationships
+  borrowRequests BorrowRequest[]
+  notifications  Notification[]
+  department     Department? @relation(fields: [departmentId], references: [id])
+  faculty        Faculty?    @relation(fields: [facultyId], references: [id])
+}
+
+/// LIBRARY: BOOKS
+/// Represents books in the catalog.
+model Book {
+  id                Int      @id @default(autoincrement())
+  title             String
+  author            String
+  isbn              String   @unique
+  totalQuantity     Int      @default(0)
+  availableQuantity Int      @default(0)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  borrowRequests BorrowRequest[]
+}
+
+/// LIBRARY: BORROW REQUESTS
+/// Tracks the lifecycle of a book borrow (Pending -> Approved -> Returned).
+model BorrowRequest {
+  id          Int           @id @default(autoincrement())
+  studentId   Int
+  bookId      Int
+  status      RequestStatus @default(PENDING)
+  requestDate DateTime      @default(now())
+  returnDate  DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  student User @relation(fields: [studentId], references: [id])
+  book    Book @relation(fields: [bookId], references: [id])
+}
+
+/// SYSTEM NOTIFICATIONS
+/// Alerts sent to users about their requests or system updates.
+model Notification {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  message   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+}
+
+

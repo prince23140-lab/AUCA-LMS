@@ -1,0 +1,14 @@
+#!/bin/sh
+
+# Wait for database to be ready
+echo "Waiting for database..."
+# (Optional: Add a loop to check if the port is open)
+
+# Push the database schema
+npx prisma db push
+
+# (Optional) Seed the database if needed
+# npm run seed
+
+# Start the application
+npm start

@@ -1,0 +1,16 @@
+import { Router } from 'express';
+import { notificationController } from '../controllers/notification.controller';
+import { authenticate } from '../middlewares/auth';
+
+const router = Router();
+
+// Require authentication for notifications
+router.use(authenticate);
+
+// Get my notifications
+router.get('/', notificationController.getMyNotifications);
+
+// Mark notification as read
+router.put('/:id/read', notificationController.markAsRead);
+
+export default router;

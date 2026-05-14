@@ -1,0 +1,48 @@
+import { Response } from 'express';
+import { prisma } from '../utils/prisma';
+import { AuthRequest } from '../middlewares/auth';
+
+export const notificationController = {
+  // Get all notifications for the logged-in user
+  async getMyNotifications(req: AuthRequest, res: Response) {
+    try {
+      const userId = req.user!.userId;
+
+      const notifications = await prisma.notification.findMany({
+        where: { userId },
+        orderBy: { createdAt: 'desc' },
+      });
+
+      return res.json({ notifications });
+    } catch (error) {
+      console.error('Get notifications error:', error);
+      return res.status(500).json({ message: 'Internal server error' });
+    }
+  },
+
+  // Mark a notification as read
+  async markAsRead(req: AuthRequest, res: Response) {
+    try {
+      const userId = req.user!.userId;
+      const notificationId = parseInt(req.params.id);
+
+      const notification = await prisma.notification.findUnique({
+        where: { id: notificationId },
+      });
+
+      if (!notification || notification.userId !== userId) {
+        return res.status(404).json({ message: 'Notification not found' });
+      }
+
+      await prisma.notification.update({
+        where: { id: notificationId },
+        data: { isRead: true },
+      });
+
+      return res.json({ message: 'Notification marked as read' });
+    } catch (error) {
+      console.error('Mark notification read error:', error);
+      return res.status(500).json({ message: 'Internal server error' });
+    }
+  }
+};

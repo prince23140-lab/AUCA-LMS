@@ -1,0 +1,20 @@
+import { Router } from 'express';
+import { borrowController } from '../controllers/borrow.controller';
+import { authenticate, authorizeRoles } from '../middlewares/auth';
+
+const router = Router();
+
+// Require authentication for all borrow routes
+router.use(authenticate);
+
+// Student routes
+router.post('/request', authorizeRoles('STUDENT'), borrowController.requestBorrow);
+router.get('/my-requests', authorizeRoles('STUDENT'), borrowController.getMyRequests);
+
+// Admin and Librarian routes
+router.get('/', authorizeRoles('ADMIN', 'LIBRARIAN'), borrowController.getAllRequests);
+router.put('/:id/approve', authorizeRoles('ADMIN', 'LIBRARIAN'), borrowController.approveRequest);
+router.put('/:id/reject', authorizeRoles('ADMIN', 'LIBRARIAN'), borrowController.rejectRequest);
+router.put('/:id/return', authorizeRoles('ADMIN', 'LIBRARIAN'), borrowController.returnBook);
+
+export default router;

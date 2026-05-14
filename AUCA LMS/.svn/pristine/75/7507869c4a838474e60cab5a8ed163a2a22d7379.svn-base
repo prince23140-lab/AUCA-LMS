@@ -1,0 +1,151 @@
+import { Request, Response } from 'express';
+import bcrypt from 'bcrypt';
+import { prisma } from '../utils/prisma';
+
+export const userController = {
+  // Get all students (Admin/Librarian)
+  async getStudents(req: Request, res: Response) {
+    try {
+      const students = await prisma.user.findMany({
+        where: { role: 'STUDENT' },
+        select: { id: true, name: true, email: true, createdAt: true },
+      });
+      return res.json({ students });
+    } catch (error) {
+      console.error('Get students error:', error);
+      return res.status(500).json({ message: 'Internal server error' });
+    }
+  },
+
+  // Create a student manually (Admin/Librarian)
+  async createStudent(req: Request, res: Response) {
+    try {
+      const { name, email, password } = req.body;
+
+      const existingUser = await prisma.user.findUnique({ where: { email } });
+      if (existingUser) {
+        return res.status(400).json({ message: 'User already exists with this email' });
+      }
+
+      const hashedPassword = await bcrypt.hash(password, 10);
+
+      const newStudent = await prisma.user.create({
+        data: { name, email, password: hashedPassword, role: 'STUDENT' },
+        select: { id: true, name: true, email: true },
+      });
+
+      return res.status(201).json({ message: 'Student created', student: newStudent });
+    } catch (error) {
+      console.error('Create student error:', error);
+      return res.status(500).json({ message: 'Internal server error' });
+    }
+  },
+
+  // Update a student (Admin/Librarian)
+  async updateStudent(req: Request, res: Response) {
+    try {
+      const studentId = parseInt(req.params.id);
+      const { name, email } = req.body;
+
+      const updatedStudent = await prisma.user.update({
+        where: { id: studentId },
+        data: { name, email },
+        select: { id: true, name: true, email: true },
+      });
+
+      return res.json({ message: 'Student updated', student: updatedStudent });
+    } catch (error) {
+      console.error('Update student error:', error);
+      return res.status(500).json({ message: 'Internal server error' });
+    }
+  },
+
+  // Delete a student (Admin/Librarian)
+  async deleteStudent(req: Request, res: Response) {
+    try {
+      const studentId = parseInt(req.params.id);
+      
+      await prisma.user.delete({
+        where: { id: studentId },
+      });
+
+      return res.json({ message: 'Student deleted' });
+    } catch (error) {
+      console.error('Delete student error:', error);
+      return res.status(500).json({ message: 'Internal server error' });
+    }
+  },
+
+  // Get all librarians (Admin only)
+  async getLibrarians(req: Request, res: Response) {
+    try {
+      const librarians = await prisma.user.findMany({
+        where: { role: 'LIBRARIAN' },
+        select: { id: true, name: true, email: true, createdAt: true },
+      });
+      return res.json({ librarians });
+    } catch (error) {
+      console.error('Get librarians error:', error);
+      return res.status(500).json({ message: 'Internal server error' });
+    }
+  },
+
+  // Create a librarian (Admin only)
+  async createLibrarian(req: Request, res: Response) {
+    try {
+      const { name, email, password } = req.body;
+
+      const existingUser = await prisma.user.findUnique({ where: { email } });
+      if (existingUser) {
+        return res.status(400).json({ message: 'User already exists with this email' });
+      }
+
+      const hashedPassword = await bcrypt.hash(password, 10);
+
+      const newLibrarian = await prisma.user.create({
+        data: { name, email, password: hashedPassword, role: 'LIBRARIAN' },
+        select: { id: true, name: true, email: true },
+      });
+
+      return res.status(201).json({ message: 'Librarian created', librarian: newLibrarian });
+    } catch (error) {
+      console.error('Create librarian error:', error);
+      return res.status(500).json({ message: 'Internal server error' });
+    }
+  },
+
+  // Update Librarian (Admin only)
+  async updateLibrarian(req: Request, res: Response) {
+    try {
+      const librarianId = parseInt(req.params.id);
+      const { name, email } = req.body;
+
+      const updatedLibrarian = await prisma.user.update({
+        where: { id: librarianId },
+        data: { name, email },
+        select: { id: true, name: true, email: true },
+      });
+
+      return res.json({ message: 'Librarian updated', librarian: updatedLibrarian });
+    } catch (error) {
+      console.error('Update librarian error:', error);
+      return res.status(500).json({ message: 'Internal server error' });
+    }
+  },
+
+  // Delete Librarian (Admin only)
+  async deleteLibrarian(req: Request, res: Response) {
+    try {
+      const librarianId = parseInt(req.params.id);
+      
+      await prisma.user.delete({
+        where: { id: librarianId },
+      });
+
+      return res.json({ message: 'Librarian deleted' });
+    } catch (error) {
+      console.error('Delete librarian error:', error);
+      return res.status(500).json({ message: 'Internal server error' });
+    }
+  }
+};

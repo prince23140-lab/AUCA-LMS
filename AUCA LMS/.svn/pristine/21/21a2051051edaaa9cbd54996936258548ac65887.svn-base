@@ -1,0 +1,86 @@
+import { PrismaClient } from '@prisma/client';
+import bcrypt from 'bcrypt';
+
+const prisma = new PrismaClient();
+
+async function main() {
+  const adminEmail = 'admin@auca.rw';
+  
+  // Check if admin already exists
+  const existingAdmin = await prisma.user.findUnique({
+    where: { email: adminEmail }
+  });
+
+  if (!existingAdmin) {
+    const hashedPassword = await bcrypt.hash('admin123', 10);
+    
+    await prisma.user.create({
+      data: {
+        name: 'System Admin',
+        email: adminEmail,
+        password: hashedPassword,
+        role: 'ADMIN'
+      }
+    });
+    console.log('Admin user created successfully. Email: admin@auca.rw, Password: admin123');
+  } else {
+    console.log('Admin user already exists.');
+  }
+
+  // Add Librarian
+  const libEmail = 'librarian@auca.rw';
+  const existingLib = await prisma.user.findUnique({ where: { email: libEmail } });
+  if (!existingLib) {
+    const hashedLibPassword = await bcrypt.hash('librarian123', 10);
+    await prisma.user.create({
+      data: {
+        name: 'Head Librarian',
+        email: libEmail,
+        password: hashedLibPassword,
+        role: 'LIBRARIAN'
+      }
+    });
+    console.log('Librarian user created successfully.');
+  }
+
+  // Add Student
+  const studentEmail = 'student@auca.rw';
+  const existingStudent = await prisma.user.findUnique({ where: { email: studentEmail } });
+  if (!existingStudent) {
+    const hashedStudentPassword = await bcrypt.hash('password123', 10);
+    await prisma.user.create({
+      data: {
+        name: 'Test Student',
+        email: studentEmail,
+        password: hashedStudentPassword,
+        role: 'STUDENT'
+      }
+    });
+    console.log('Student user created successfully.');
+  }
+
+  // Add User's Personal Account
+  const myEmail = 'nzizaprince23140@gmail.com';
+  const existingMe = await prisma.user.findUnique({ where: { email: myEmail } });
+  if (!existingMe) {
+    const hashedMyPassword = await bcrypt.hash('123456', 10);
+    await prisma.user.create({
+      data: {
+        name: 'Nziza Prince',
+        email: myEmail,
+        password: hashedMyPassword,
+        role: 'STUDENT'
+      }
+    });
+    console.log('Your account was created! Email: nzizaprince23140@gmail.com, Password: 123456');
+  }
+}
+
+main()
+  .catch((e) => {
+    console.error(e);
+    process.exit(1);
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });

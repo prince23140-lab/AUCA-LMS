@@ -1,0 +1,53 @@
+"use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+const client_1 = require("@prisma/client");
+const bcrypt_1 = __importDefault(require("bcrypt"));
+const prisma = new client_1.PrismaClient();
+async function main() {
+    const adminEmail = 'admin@auca.rw';
+    // Check if admin already exists
+    const existingAdmin = await prisma.user.findUnique({
+        where: { email: adminEmail }
+    });
+    if (!existingAdmin) {
+        const hashedPassword = await bcrypt_1.default.hash('admin123', 10);
+        await prisma.user.create({
+            data: {
+                name: 'System Admin',
+                email: adminEmail,
+                password: hashedPassword,
+                role: 'ADMIN'
+            }
+        });
+        console.log('Admin user created successfully. Email: admin@auca.rw, Password: admin123');
+    }
+    else {
+        console.log('Admin user already exists.');
+    }
+    // Add Librarian
+    const libEmail = 'librarian@auca.rw';
+    const existingLib = await prisma.user.findUnique({ where: { email: libEmail } });
+    if (!existingLib) {
+        const hashedLibPassword = await bcrypt_1.default.hash('librarian123', 10);
+        await prisma.user.create({
+            data: {
+                name: 'Head Librarian',
+                email: libEmail,
+                password: hashedLibPassword,
+                role: 'LIBRARIAN'
+            }
+        });
+        console.log('Librarian user created successfully. Email: librarian@auca.rw, Password: librarian123');
+    }
+}
+main()
+    .catch((e) => {
+    console.error(e);
+    process.exit(1);
+})
+    .finally(async () => {
+    await prisma.$disconnect();
+});

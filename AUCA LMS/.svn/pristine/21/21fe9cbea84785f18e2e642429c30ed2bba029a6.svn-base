@@ -1,0 +1,135 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.bookController = void 0;
+const prisma_1 = require("../utils/prisma");
+exports.bookController = {
+    // Get all books (with optional search query)
+    async getBooks(req, res) {
+        try {
+            const { search } = req.query;
+            let whereClause = {};
+            // If a search query is provided, look for books by title or author
+            if (search) {
+                whereClause = {
+                    OR: [
+                        { title: { contains: String(search), mode: 'insensitive' } },
+                        { author: { contains: String(search), mode: 'insensitive' } },
+                        { isbn: { contains: String(search), mode: 'insensitive' } },
+                    ],
+                };
+            }
+            // Fetch the books from the database matching the criteria
+            const books = await prisma_1.prisma.book.findMany({
+                where: whereClause,
+                orderBy: { createdAt: 'desc' },
+            });
+            return res.json({ books });
+        }
+        catch (error) {
+            console.error('Get books error:', error);
+            return res.status(500).json({ message: 'Internal server error' });
+        }
+    },
+    // Get a single book by ID
+    async getBookById(req, res) {
+        try {
+            const bookId = parseInt(req.params.id);
+            const book = await prisma_1.prisma.book.findUnique({
+                where: { id: bookId },
+            });
+            if (!book) {
+                return res.status(404).json({ message: 'Book not found' });
+            }
+            return res.json({ book });
+        }
+        catch (error) {
+            console.error('Get book error:', error);
+            return res.status(500).json({ message: 'Internal server error' });
+        }
+    },
+    // Create a new book (Librarian/Admin only)
+    async createBook(req, res) {
+        try {
+            const { title, author, isbn, totalQuantity } = req.body;
+            // 1. Check if ISBN already exists
+            const existingBook = await prisma_1.prisma.book.findUnique({ where: { isbn } });
+            if (existingBook) {
+                return res.status(400).json({ message: 'Book with this ISBN already exists' });
+            }
+            // 2. Create the book. The available quantity matches total quantity initially
+            const newBook = await prisma_1.prisma.book.create({
+                data: {
+                    title,
+                    author,
+                    isbn,
+                    totalQuantity,
+                    availableQuantity: totalQuantity,
+                },
+            });
+            return res.status(201).json({ message: 'Book created successfully', book: newBook });
+        }
+        catch (error) {
+            console.error('Create book error:', error);
+            return res.status(500).json({ message: 'Internal server error' });
+        }
+    },
+    // Update a book (Librarian/Admin only)
+    async updateBook(req, res) {
+        try {
+            const bookId = parseInt(req.params.id);
+            const { title, author, isbn, totalQuantity } = req.body;
+            // 1. Find the current book to check how many are currently available
+            const currentBook = await prisma_1.prisma.book.findUnique({ where: { id: bookId } });
+            if (!currentBook) {
+                return res.status(404).json({ message: 'Book not found' });
+            }
+            // 2. Calculate the difference in quantity
+            const quantityDifference = totalQuantity - currentBook.totalQuantity;
+            let newAvailableQuantity = currentBook.availableQuantity + quantityDifference;
+            // Ensure we don't end up with negative available quantity
+            if (newAvailableQuantity < 0) {
+                return res.status(400).json({ message: 'Cannot reduce total quantity below currently borrowed amount.' });
+            }
+            // 3. Update the book
+            const updatedBook = await prisma_1.prisma.book.update({
+                where: { id: bookId },
+                data: {
+                    title,
+                    author,
+                    isbn,
+                    totalQuantity,
+                    availableQuantity: newAvailableQuantity,
+                },
+            });
+            return res.json({ message: 'Book updated successfully', book: updatedBook });
+        }
+        catch (error) {
+            console.error('Update book error:', error);
+            return res.status(500).json({ message: 'Internal server error' });
+        }
+    },
+    // Delete a book (Librarian/Admin only)
+    async deleteBook(req, res) {
+        try {
+            const bookId = parseInt(req.params.id);
+            // Check if book has active borrow requests
+            const activeRequests = await prisma_1.prisma.borrowRequest.findFirst({
+                where: {
+                    bookId,
+                    status: { in: ['PENDING', 'APPROVED'] }
+                }
+            });
+            if (activeRequests) {
+                return res.status(400).json({ message: 'Cannot delete book with active or pending borrow requests.' });
+            }
+            await prisma_1.prisma.book.delete({
+                where: { id: bookId },
+            });
+            return res.json({ message: 'Book deleted successfully' });
+        }
+        catch (error) {
+            console.error('Delete book error:', error);
+            return res.status(500).json({ message: 'Internal server error' });
+        }
+    },
+};

@@ -1,0 +1,19 @@
+import { Router } from 'express';
+import { departmentController } from '../controllers/department.controller';
+import { authenticate, authorizeRoles } from '../middlewares/auth';
+
+const router = Router();
+
+// Public: students need this at registration
+router.get('/', departmentController.getAll);
+
+// Admin-only: manage departments
+router.post('/', authenticate, authorizeRoles('ADMIN'), departmentController.create);
+router.put('/:id', authenticate, authorizeRoles('ADMIN'), departmentController.update);
+router.delete('/:id', authenticate, authorizeRoles('ADMIN'), departmentController.remove);
+
+// Admin-only: manage faculties inside a department
+router.post('/:id/faculties', authenticate, authorizeRoles('ADMIN'), departmentController.addFaculty);
+router.delete('/:deptId/faculties/:facId', authenticate, authorizeRoles('ADMIN'), departmentController.removeFaculty);
+
+export default router;

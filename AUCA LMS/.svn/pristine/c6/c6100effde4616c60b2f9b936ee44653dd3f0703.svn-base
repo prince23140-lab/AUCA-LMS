@@ -1,0 +1,164 @@
+import React, { useState } from 'react';
+import { useNavigate, Link } from 'react-router-dom';
+import { Eye, EyeOff, Mail, Lock, Loader2, AlertCircle } from 'lucide-react';
+import api from '../api/api';
+
+const Login = () => {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const navigate = useNavigate();
+
+  // Determine current portal based on port
+  const currentPort = window.location.port;
+  let portalName = 'Student';
+  let allowedRole = 'STUDENT';
+
+  if (currentPort === '9000') {
+    portalName = 'Admin';
+    allowedRole = 'ADMIN';
+  } else if (currentPort === '8000') {
+    portalName = 'Librarian';
+    allowedRole = 'LIBRARIAN';
+  }
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    setError('');
+    try {
+      const response = await api.post('/auth/login', { email, password });
+      const userRole = response.data.user.role.toUpperCase();
+
+      // STRICT ROLE CHECK FOR THE PORTAL
+      if (userRole !== allowedRole) {
+        setError(`Access Denied. This is the ${portalName} Portal. Your account is a ${userRole} account.`);
+        return;
+      }
+
+      localStorage.setItem('token', response.data.token);
+      localStorage.setItem('user', JSON.stringify(response.data.user));
+      
+      // Navigate within the same port
+      navigate(`/${userRole.toLowerCase()}`);
+    } catch (err: any) {
+      setError(err.response?.data?.message || 'Login failed. Please check your credentials.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen w-full flex bg-slate-50">
+      {/* Left Side: School Image */}
+      <div className="hidden lg:flex lg:w-1/2 relative overflow-hidden bg-primary">
+        <img 
+          src="/school.jpg" 
+          alt="AUCA Campus" 
+          className="absolute inset-0 w-full h-full object-cover opacity-60 mix-blend-overlay scale-110 animate-pulse-slow"
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-primary-dark/80 via-transparent to-primary-dark/40" />
+        <div className="relative z-10 flex flex-col justify-center items-start p-16 text-white">
+          <h1 className="text-6xl font-bold mb-4 tracking-tight">AUCA</h1>
+          <h2 className="text-3xl font-light mb-8 text-blue-100">{portalName} Portal</h2>
+          <div className="w-20 h-1 bg-secondary rounded-full mb-8" />
+          <p className="text-xl max-w-md font-light leading-relaxed text-blue-50">
+             "The fear of the LORD is the beginning of wisdom."
+          </p>
+        </div>
+      </div>
+
+      {/* Right Side: Login Form */}
+      <div className="w-full lg:w-1/2 flex items-center justify-center p-8 sm:p-12">
+        <div className="w-full max-w-md space-y-8">
+          <div className="text-center">
+            <div className="p-2 bg-white rounded-2xl mb-6 shadow-xl shadow-slate-200 w-fit mx-auto">
+              <img src="/logo.jpg" alt="AUCA Logo" className="h-20" />
+            </div>
+            <h2 className="text-4xl font-extrabold text-slate-900 tracking-tight">{portalName} Login</h2>
+            <p className="mt-4 text-slate-500 font-medium">Access your AUCA Library account</p>
+          </div>
+
+          <form onSubmit={handleLogin} className="mt-8 space-y-6 bg-white p-10 rounded-[2.5rem] shadow-2xl shadow-slate-200 border border-slate-100">
+            {error && (
+              <div className="p-4 text-sm text-red-600 bg-red-50 rounded-2xl border border-red-100 flex items-start space-x-2 animate-shake">
+                <AlertCircle className="shrink-0 mt-0.5" size={18} />
+                <span>{error}</span>
+              </div>
+            )}
+
+            <div className="space-y-5">
+              <div className="relative group">
+                <label className="text-xs font-bold text-slate-400 uppercase tracking-[0.2em] block mb-2 ml-1">Email Address</label>
+                <div className="relative">
+                  <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400 group-focus-within:text-primary transition-colors">
+                    <Mail size={20} />
+                  </div>
+                  <input
+                    type="email"
+                    required
+                    className="block w-full pl-12 pr-3 py-4 border border-slate-200 rounded-2xl bg-slate-50 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-primary focus:bg-white transition-all text-slate-900 font-medium"
+                    placeholder="student@auca.rw"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="relative group">
+                <label className="text-xs font-bold text-slate-400 uppercase tracking-[0.2em] block mb-2 ml-1">Password</label>
+                <div className="relative">
+                  <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400 group-focus-within:text-primary transition-colors">
+                    <Lock size={20} />
+                  </div>
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    className="block w-full pl-12 pr-12 py-4 border border-slate-200 rounded-2xl bg-slate-50 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-primary focus:bg-white transition-all text-slate-900 font-medium"
+                    placeholder="••••••••"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute inset-y-0 right-0 pr-4 flex items-center text-slate-400 hover:text-primary transition-colors"
+                  >
+                    {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full flex justify-center items-center py-4 px-4 border border-transparent rounded-2xl text-lg font-bold text-white bg-primary hover:bg-primary-dark shadow-xl shadow-primary/30 transition-all disabled:opacity-70 active:scale-95"
+            >
+              {loading ? <Loader2 className="animate-spin mr-2" size={24} /> : `Sign In to ${portalName}`}
+            </button>
+
+            {currentPort === '5173' && (
+              <div className="text-center mt-6">
+                <p className="text-sm text-slate-600">
+                  Don't have an account?{' '}
+                  <Link to="/register" className="font-bold text-primary hover:text-primary-dark transition-colors underline underline-offset-4">
+                    Create an account
+                  </Link>
+                </p>
+              </div>
+            )}
+          </form>
+
+          <p className="text-center text-[10px] text-slate-400 font-bold uppercase tracking-[0.3em]">
+            Adventist University of Central Africa
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default Login;

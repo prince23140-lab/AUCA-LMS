@@ -1,0 +1,21 @@
+import { Router } from 'express';
+import { userController } from '../controllers/user.controller';
+import { authenticate, authorizeRoles } from '../middlewares/auth';
+
+const router = Router();
+
+router.use(authenticate);
+
+// Student management (Admin and Librarian)
+router.get('/students', authenticate, authorizeRoles('ADMIN', 'LIBRARIAN'), userController.getStudents);
+router.post('/students', authenticate, authorizeRoles('ADMIN', 'LIBRARIAN'), userController.createStudent);
+router.put('/students/:id', authenticate, authorizeRoles('ADMIN', 'LIBRARIAN'), userController.updateStudent);
+router.delete('/students/:id', authenticate, authorizeRoles('ADMIN', 'LIBRARIAN'), userController.deleteStudent);
+
+// Librarian management (Admin only)
+router.get('/librarians', authenticate, authorizeRoles('ADMIN'), userController.getLibrarians);
+router.post('/librarians', authenticate, authorizeRoles('ADMIN'), userController.createLibrarian);
+router.put('/librarians/:id', authenticate, authorizeRoles('ADMIN'), userController.updateLibrarian);
+router.delete('/librarians/:id', authenticate, authorizeRoles('ADMIN'), userController.deleteLibrarian);
+
+export default router;
