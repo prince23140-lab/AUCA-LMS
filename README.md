@@ -75,6 +75,161 @@
 
 ---
 
+## Module boundary: Bowling & Arcade is its own module
+
+Bowling & Arcade is a separate module. It is not part of the health club (`SPA`) and uses nothing from it.
+
+- **Own identity:** its own permission resource (`ARCADE`), route prefix (`arcade`), launcher tile, module entry in the catalogue, approval and permission rows, and its own tables (prefix `arcade_`). The health club stays parked (`parked-modules.ts`) and is never switched on or imported from.
+- **Own screens and routes:** `/arcade/...` pages and `backend/src/modules/arcade/` (a new folder, not inside `health-club`, `sports` or `pos`).
+- **What it may reuse:** only generic parts: the POS engine for sales (a Bowling & Arcade outlet), the cashier shift and blind-count code, `#40` facilities for games, machines and lanes, `#28` payables, `#25` approvals, `#26` audit, `#39` numbering and `#41` printing. Nothing comes from `health-club`, and Sports tables are never shared with it.
+- **Sports is separate too:** Sports (football and basketball) is its own `SPORTS` module. Only Sports reuses the health-club code as a pattern (bookings, teams, agreements). Bowling & Arcade does not.
+- **Name in the product:** the label shown to users is **Bowling & Arcade**. The repo currently says "Arcade & Bowling" in three places: `frontend/lib/nav-modules.ts` (launcher tile), `backend/src/core/config/venue-permissions.ts` (permission row) and `backend/src/modules/module-management/module-management.service.ts` (catalogue entry), plus the POS outlet seed. These are Iacre's core files: ask him to rename the label, or agree that you change it in your first Bowling & Arcade PR (`#74`). Keep the identifiers (`ARCADE`, `arcade`) unless Iacre also wants them renamed, because they appear in the guard maps and in migrations.
+- **Checklist for `#74`, `#81`, `#82`, `#88`, `#89`, `#91`, `#97`, `#98`:**
+  - [ ] No import from `modules/health-club` or `modules/sports`
+  - [ ] Tables prefixed `arcade_`, each with `hotel_id` and the tenant policy
+  - [ ] Routes under `/arcade`, mapped to the `ARCADE` module in `ROUTE_MODULE_MAP` and `RESOURCE_MODULE_MAP`
+  - [ ] The user-facing label reads "Bowling & Arcade" everywhere (tile, page titles, report titles, outlet name, user manual page `docs/user-manual/bowling-arcade.md`)
+
+## Bowling inside Bowling & Arcade: what each task must do for the lanes
+
+Bowling is one department with Arcade (AR §1), so it lives in the same module. The module keeps the two apart as an activity kind (`ARCADE_GAME` or `BOWLING_LANE`) so sales, usage and reports can be split.
+
+**What the requirement says about Bowling (AR):** two bowling lanes, each individually identifiable (§1); packages can cover both Arcade and Bowling (§3); group and birthday bookings allocate games or lanes, and a lane under maintenance cannot be reserved (§4); each lane redemption is tracked on its own (§6); a session records the lane, number of players, games purchased, start and completion (§7); bowling shoes, balls and other issued equipment are tracked: issued, returned, condition, damage, losses, linked to the booking or session (§10); a faulty lane is unavailable for sale until returned to service (§11); reports show separate daily sales for Arcade and Bowling and usage by lane (§14); bowling equipment belongs in the asset register (AS §1).
+
+| Task | What Bowling needs there |
+|---|---|
+| `#74` register | Seed the two lanes as `BOWLING_LANE` facilities (`#40`), named so each is identifiable (for example Lane 1, Lane 2). The charging mode for lanes is not stated in the requirement (per person, per game or per time): do not assume; ask on `#35` and leave price and mode empty until answered. A lane is a facility and a POS menu item on the Bowling & Arcade outlet |
+| `#81` cashier | The cashier can sell a lane entitlement (games or time) in the same ticket as arcade games; the ticket shows the lane activity and its entitlement |
+| `#82` redemption | Redeem a lane entitlement against a specific lane; the session records lane, players, games bought, start and end; if lanes are timed, the same timer job ends them; two parties cannot hold one lane at once (the `#40` slot refuses it) |
+| `#88` equipment and faults | Shoes and balls: issue to a session, record quantity, return, condition, damage and loss; a lane fault makes that lane unavailable until returned to service; keep shoe sizes as data only if KU asks (not stated, so ask on `#35`) |
+| `#89` adjustments | An interrupted game on a lane (power or pin-setter fault) is an interrupted session: record reason and approval before any reinstatement or refund |
+| `#91` reports | Bowling revenue shown separately from Arcade and combined; usage by lane; lane faults and downtime |
+| `#95` assets | Register bowling equipment (lanes, ball returns, shoes, balls) with barcode labels and a responsible employee |
+| `#97` packages (phase 2) | Packages covering Arcade and Bowling: one ticket, one entitlement per activity, used and remaining visible |
+| `#98` reservations (phase 2) | Birthday, corporate and group bookings that reserve lanes; maintenance blocks them. Because `#98` is phase 2, at go-live lanes are sold as walk-in tickets only. Confirm with Iacre and KU that this is acceptable |
+
+**Questions for `#35` about Bowling:** how lanes are charged (per person, per game or per hour); price and duration per game; whether shoe hire is charged or free; shoe sizes tracked or not; whether groups can reserve lanes before phase 2.
+
+**Bowling checklist (add to `#74`, `#81`, `#82`, `#88`, `#91`):**
+- [ ] Both lanes exist as `BOWLING_LANE` facilities, each with its own name
+- [ ] A lane can be sold, redeemed once, started, ended and reported separately from Arcade
+- [ ] A lane fault removes only that lane from sale
+- [ ] Shoes and balls issued, returned and written off with a reason
+- [ ] Reports show Bowling alone and Bowling plus Arcade
+
+## Bowling & Arcade requirement: games catalogue, clause coverage, roles and settings
+
+Source: `ARCADE AND BOWLING OPERATIONAL REQUIREMENTS FOR INN-SYNC.pdf` (§1–§14 and "Outstanding Configuration Details") and `Arcade Menu.pdf` (23 items, names only: no prices, durations or charging modes).
+
+### A. The games and lanes as system data (seed for the demo property and KU)
+
+Each row becomes three linked things: a facility in `#40` (one machine or lane, individually identifiable, AR §1), an activity row in `arcade_activity` (charging mode, price, duration), and a menu item on the Bowling & Arcade outlet (so the POS sells it). Names are copied exactly as written in the menu; KU corrects spelling on `#35`. The only mode the requirement states is that PlayStation is charged by time played (AR §2). Everything else is seeded with mode **UNSET** and no price: the activity appears in the register with a "price missing" state and cannot be sold until a permitted person sets mode, price and duration (through a `PRICE_CHANGE` approval). Nothing is invented.
+
+| No. | Name (as in the menu) | Kind | Seed mode | To confirm with KU on `#35` |
+|---|---|---|---|---|
+| 1 | PlayStation | ARCADE_GAME | PER_TIME | how many consoles or stations, and whether each is sold separately; time block and price |
+| 2 | grand turismo | ARCADE_GAME | UNSET | mode, price, duration |
+| 3 | air hockey | ARCADE_GAME | UNSET | players per game (name suggests two or more) |
+| 4 | MK 14 | ARCADE_GAME | UNSET | full title; players per game |
+| 5 | 1v1 shooting | ARCADE_GAME | UNSET | players per game (name suggests two) |
+| 6 | sharp shooter | ARCADE_GAME | UNSET | mode, price, duration |
+| 7 | strong volt | ARCADE_GAME | UNSET | mode, price, duration |
+| 8 | frog encounter | ARCADE_GAME | UNSET | mode, price, duration |
+| 9 | sky rocket | ARCADE_GAME | UNSET | mode, price, duration |
+| 10 | fast reaction | ARCADE_GAME | UNSET | mode, price, duration |
+| 11 | sitting football | ARCADE_GAME | UNSET | players per game; per person or per session |
+| 12 | kicker (foosball) | ARCADE_GAME | UNSET | players per game; per person or per session |
+| 13 | table tennis | ARCADE_GAME | UNSET | players per game; per session or by time |
+| 14 | bull | ARCADE_GAME | UNSET | mode, price, duration |
+| 15 | car racing | ARCADE_GAME | UNSET | mode, price, duration |
+| 16 | motor race | ARCADE_GAME | UNSET | mode, price, duration |
+| 17 | hammer king | ARCADE_GAME | UNSET | mode, price, duration |
+| 18 | indoor basketball | ARCADE_GAME | UNSET | per session or by time |
+| 19 | tree horse | ARCADE_GAME | UNSET | mode, price, duration |
+| 20 | claw machine | ARCADE_GAME | UNSET | price per attempt or per session |
+| 21 | Quad VR Simulator | ARCADE_GAME | UNSET | per session or by time; session length |
+| 22 | Omni One VR Game | ARCADE_GAME | UNSET | per session or by time; session length |
+| 23 | Punching Machine | ARCADE_GAME | UNSET | mode, price, duration |
+| L1 | Bowling lane 1 | BOWLING_LANE | UNSET | per person, per game or by time; price; game length |
+| L2 | Bowling lane 2 | BOWLING_LANE | UNSET | same as lane 1 |
+
+Count conflict to settle on `#35`: the PDF says "22 arcade games and two bowling lanes"; the menu lists 23 items including PlayStation (the 23 plus 2 lanes give 25 facilities). Seed all 23 and the 2 lanes, mark any extra as inactive once KU confirms the real list.
+
+Data each activity carries (proposed columns): name, kind, facility link, POS menu item link, charging mode (PER_PERSON, PER_SESSION, PER_TIME, UNSET), price, session or time-block length, players per session (optional, only if KU needs it), active flag, sort order, optional asset link (for the machine's barcode tag and maintenance history in the asset register, AR §1 and AS §1). Counting rule per mode: PER_PERSON charges price times players; PER_SESSION charges price times sessions; PER_TIME charges price per block times blocks, with the rounding rule from Settings.
+
+### B. Clause-by-clause coverage
+
+| Clause | What the requirement says | How the system meets it | Task |
+|---|---|---|---|
+| §1 | One department, Arcade and Bowling together | One module, one outlet, `kind` splits Arcade from Bowling | `#74` |
+| §1 | Register of 22 games and two lanes, each individually identifiable | The 23 + 2 rows above, each its own facility with an optional asset tag | `#74`, `#40`, `#95` |
+| §1 | Reports show most and least used activities | Usage rows written at every redemption; ranking query; report section | `#74` (from sales), `#82` (usage rows), `#91` |
+| §2 | Per person, per game or session, by time (PlayStation) | Three modes in one pure pricing function; mode per activity | `#74` |
+| §2 | Department supplies list, approved prices and durations | `#35` questions and a configuration sheet (section E); values entered through approved price changes, never in code | `#74`, `#35` |
+| §3 | Combined arcade packages and Arcade + Bowling packages with price, activities, permitted usage; track used and remaining | Phase 2 `#97`. At go-live: each activity sold separately. Ask Iacre and KU if this is acceptable | `#97` |
+| §4 | Birthday, corporate and group bookings with activities, date, time, allocated games or lanes; availability reflects bookings and maintenance; details: customer or company, contact, participants, package, period, payment status | Phase 2 `#98` on `#40` slots; maintenance blocks refuse allocation (already enforced by `#88`). At go-live: walk-in sales only | `#98`, `#40` |
+| §5 | Payment at the cashier, who confirms and issues a ticket before play | Issue refused until the payable shows payment recorded | `#81` |
+| §5 | Each payment linked to a uniquely numbered ticket showing payment date and time, activities purchased, usage entitlement | Ticket number from `#39`; ticket and entitlement rows; print shows date and time, activities, entitlement, QR of the number | `#81`, `#39`, `#41` |
+| §6 | Attendants currently keep tickets after use | Redemption recorded against the activity; the paper ticket no longer carries the control | `#82` |
+| §6 | Prevent reuse of a redeemed entitlement | Conditional update plus a constraint; refusal shows first use (when, where, by whom) | `#82` |
+| §6 | Packages: each redemption tracked until fully used | One entitlement per activity; used and remaining counters (full package flow in `#97`) | `#82`, `#97` |
+| §7 | Assigned game, machine or lane; players; games or sessions purchased; start and completion; remaining time for timed activities; linked to payment or ticket | `arcade_session` with those fields; countdown from a stored planned end; session carries ticket and payable links | `#82` |
+| §8 | Unused entitlements and interruptions recorded with reason; approval for reinstatement, extension or transfer; rules agreed before configuration | `arcade_adjustment` types UNUSED and INTERRUPTED; `CREDIT_REINSTATEMENT` approval; expiry and transfer rules from Settings; movement between activities handled as a transfer | `#89`, `#35` |
+| §9 | Discounts need Arcade Manager approval | `DISCOUNT` approval with the approver role from Settings (Arcade Manager) | `#89` |
+| §9 | Refunds need Finance approval | `REFUND` approval and `#28` refund states (Finance) | `#89`, `#28` |
+| §9 | Record original transaction, adjustment amount, reason, approving person | Adjustment row links the original ticket and payment; never overwrites them | `#89` |
+| §9 | Complimentary games and cancellations: approval to be confirmed | `COMPLIMENTARY` approval with approver role in Settings; cancellation rule is an open question | `#89`, `#35` |
+| §10 | Track bowling shoes, balls, other issued equipment: issued, returned, condition, damage, losses; linked to booking or session | Issuance records with quantity out and back, condition, damage, loss; link to the session or ticket; stock through `#49` | `#88`, `#49` |
+| §11 | Staff record faulty games or lanes | Attendant "report fault" on any activity | `#82` entry point, `#88` |
+| §11 | Equipment under maintenance unavailable for booking or sale until returned to service | Fault sets the facility unavailable in `#40`; cashier and reservations read it | `#88`, `#40`, `#81` |
+| §11 | Maintenance record: fault, date reported, action taken, downtime, return-to-service date; replaces separate daily maintenance reports | Maintenance record with those fields (reuse `#59`); report section in `#91` | `#88`, `#59`, `#91` |
+| §12 | Attendants handle routine complaints and minor equipment adjustments; significant complaints and maintenance problems go to the department head | Attendants may log complaints (department Arcade) and minor adjustments; "Escalate" action sends to the Arcade Manager by notification | `#82`, `#88`, `#46`, `#52` |
+| §12 | Roles: Cashier, Game Attendants, Arcade Manager, Finance with the access listed | Permission matrix in section C; roles are seeded by `#24` | `#24`, all |
+| §13 | Compare sales and payments with redemptions, games played and completed sessions; separate unused valid tickets, complimentary play, refunds, discounts, unexplained differences | Each is its own bucket handed to `#33`; a ticket "valid" means not expired by the Settings rule | `#81`, `#82`, `#89`, `#33` |
+| §13 | Cashier completes the daily reconciliation; Arcade Manager reviews discrepancies; Finance gets financial exceptions | Reconciliation workflow in `#33`; the cashier's screen action and manager review use the buckets above | `#33`, `#91` |
+| §14 | Reports: combined revenue; separate daily Arcade and Bowling sales; sales and usage by game or lane; highest and lowest performers; tickets issued, redeemed, unused; discounts, refunds, complimentary; faults, maintenance status, downtime; reconciliation discrepancies and follow-up actions | One report with a section for each item on the framework `#30` | `#91` |
+| Outstanding configuration | Game list, prices, durations, package rules, unused-credit policy, cancellation rules, complimentary approval authority | The `#35` list in section E; build with empty seeded settings until answered | `#35` |
+
+### C. Roles and access for Bowling & Arcade (AR §12)
+
+The role names come from the requirement; Iacre's role template (`#24`) must carry them. Check `venue-permissions.ts` and the seed; ask Iacre to add anything missing. Permission actions on the `ARCADE` resource: `read`, `create`, `update`, `delete` (day's work) and `verify`, `approve`, `correct`, `configure` (authorities, each granted on its own).
+
+| Role | Allowed (from the requirement) | Permissions to grant |
+|---|---|---|
+| Cashier | record payments, issue tickets, review daily collections and usage records, complete the daily reconciliation | `ARCADE` read, create; record payments through `#28`; reports read; reconciliation action in `#33` |
+| Game Attendant | validate tickets, record usage, report faults, log customer complaints; routine complaints and minor equipment adjustments | `ARCADE` read, update, verify; complaint create (`COMPLAINT`); fault report (`#88`) |
+| Arcade Manager (department head) | monitor operations, approve discounts, review exceptions, oversee maintenance; receives escalations | `ARCADE` read, update, approve (discounts, complimentary if so set); maintenance oversight; reports; `configure` only if Iacre confirms |
+| Finance | approve refunds, review financial reconciliation | `REFUND` approve; reconciliation read; reports read |
+
+Open: who voids an issued ticket (`correct`), who approves price changes (`PRICE_CHANGE`) and complimentary games. Do not guess: make each an approver role in Settings and ask on `#35`.
+
+### D. Settings this module reads (nothing hardcoded; seeded per property; all editable)
+
+- Charging mode, price and length per activity (the register itself)
+- Rounding rule for PER_TIME charging (block size and round-up or exact)
+- Unused-credit policy: whether it expires, after how long, whether it can be transferred between activities or people (AR §8)
+- Ticket validity (when a valid ticket stops being valid), needed for the "unused valid tickets" bucket (AR §13)
+- Approver role per decision: discount (Arcade Manager), refund (Finance), complimentary (open), cancellation (open), price change (open), credit reinstatement (open)
+- Receipt and ticket text, the Bowling & Arcade outlet name, label wording
+
+### E. KU configuration sheet and questions for `#35`
+
+Prepare a one-page sheet (in `docs/`) for the department head to fill. One row per game or lane with: name, kind, charging mode, price (RWF), session or time-block length, players per session, notes. Below it, the questions:
+
+- [ ] Final list of games and lanes (22 or 23 games; PlayStation count)
+- [ ] Charging mode, price and duration for each (lanes included)
+- [ ] How PlayStation time is rounded (by block or by minute)
+- [ ] Package rules and which packages exist (for `#97`)
+- [ ] Unused-credit policy: expiry, transfer, who approves reinstatement
+- [ ] Interrupted-session rule (fault, power cut, customer leaves)
+- [ ] Cancellation rule and who approves it
+- [ ] Who approves complimentary games
+- [ ] Who approves price changes and who may void a ticket
+- [ ] Whether bowling shoes are hired or free, and whether shoe sizes are tracked
+- [ ] Whether lane or group reservations are needed before phase 2
+
+---
+
 ## Stage 0 — Pre-flight, setup and unblocking (today, Wed 09/12/2026)
 
 - [x] **0.1 Local machine.** `ku` PostgreSQL 15 on port `5438` (`ku_db`), `backend/.env` and `frontend/.env.local` exist.
@@ -148,7 +303,7 @@
 - [ ] `grep -rniE "room|folio|meal.?plan"` over `pos` backend and frontend; list every hit in the plan comment; confirm with Iacre that meal plans go (they are a hotel feature)
 - [ ] Remove folio posting, meal plan and charge-to-room from controllers, services, DTOs, constants, module wiring and the POS screen; fix and shrink the specs that tested them; no dead exports left
 - [ ] Confirm the `pos` module is in the catalogue and switched on for both demo properties; check `pos`, `pos-outlets`, `pos-settings` load with no room wording
-- [ ] Seed five outlets (Front Office, Events, Sports, Arcade & Bowling, Restaurant) through the property's outlet rows with a small restaurant menu and tables; extend `seed-pos-demo.js` or the dev seed; no outlet name in code
+- [ ] Seed five outlets (Front Office, Events, Sports, Bowling & Arcade, Restaurant) through the property's outlet rows with a small restaurant menu and tables; extend `seed-pos-demo.js` or the dev seed; no outlet name in code
 - [ ] **Charge to event booking:** design the posting call (the bill amount becomes a charge on the booking's payable, `#28` and `#43`). Agree the signature with Iacre and Rodrigue. Implement it behind the booking contract, with a unit test using a fake booking payable. If `#43` is not merged, get Iacre's written deferral of the statement criterion
 - [ ] Keep refunds on the existing POS approval path; confirm a refund creates an approval request and the requester cannot approve it
 - [ ] B8 tests: existing POS suites pass; a unit test for the charge-to-booking posting; route tests for each changed route (order, bill, settle, shift) with a forbidden role and a second property; a block in `tenant-isolation.live.js` proving venue two sees no outlet or bill of venue one
@@ -190,12 +345,12 @@
 **Tests:** unit: availability, before-hours path, status transitions. Integration through routes: normal, forbidden role (Front Desk without `SPORTS`), second property. Concurrency: two parallel requests for one slot, exactly one wins. Retry with the same key returns the same booking. e2e: book, block, see the conflict list.
 **Exit proof:** a block over a confirmed booking lists affected customers before saving; two desks booking one slot, exactly one wins; schedule shows blocks and statuses.
 
-### Task 1.3 — `#74` Arcade & Bowling register and charging modes (`M` · 2d · Fullstack · MUST)
+### Task 1.3 — `#74` Bowling & Arcade register and charging modes (`M` · 2d · Fullstack · MUST)
 
-**Start gate:** `#71` outlets seeded (the Arcade & Bowling outlet exists), `#40` facility types available as data. **Reqs:** AR §1, §2, Arcade menu, §14. **HMS reuse:** POS menu items, variants, outlet settings. **Branch:** `feat/arcade-register`.
+**Start gate:** `#71` outlets seeded (the Bowling & Arcade outlet exists), `#40` facility types available as data. **Reqs:** AR §1, §2, Arcade menu, §14. **HMS reuse:** POS menu items, variants, outlet settings. **Branch:** `feat/arcade-register`.
 
 **Requirement rules to carry (AR):**
-- One department manages Arcade and Bowling. The register lists every game and lane individually identifiable; reports show most and least used (§1).
+- One department manages Bowling and Arcade. The register lists every game and lane individually identifiable; reports show most and least used (§1).
 - Charging methods: per person, per game or session, by time played including PlayStation (§2).
 - The department must supply the full activity list, approved prices and session durations; until then prices stay empty (`#35`). The PDF says 22 arcade games and two lanes; the menu lists 23 items including PlayStation. Do not resolve this in code: ask on `#35` and seed all 23 plus the 2 lanes as editable rows.
 - Menu items: PlayStation, grand turismo, air hockey, MK 14, 1v1 shooting, sharp shooter, strong volt, frog encounter, sky rocket, fast reaction, sitting football, kicker (foosball), table tennis, bull, car racing, motor race, hammer king, indoor basketball, tree horse, claw machine, Quad VR Simulator, Omni One VR Game, Punching Machine.
@@ -204,6 +359,7 @@
 
 **Steps**
 - [ ] B1 plan comment with the list of 23 items and the open questions for `#35`
+- [ ] Create the module as its own folder `backend/src/modules/arcade/` and its own screens under `/arcade`; confirm the label rename to "Bowling & Arcade" with Iacre (see Module boundary)
 - [ ] B2 migration; B3 names (`arcade` route to `ARCADE`; tile items Activities and, later, Sales)
 - [ ] Create, update, deactivate endpoints (`configure` action); a price or duration change raises a `PRICE_CHANGE` approval with the old and new value in the subject; the effect applies it; every change audited
 - [ ] Pricing function per mode, in one pure file: per person = price × players; per session = price × sessions; per time = price per block × minutes ÷ block, rounding rule from Settings
@@ -554,11 +710,11 @@
 **Tests:** utilisation maths; no payment counted twice; Finance cannot see an unverified day; forbidden role; second property.
 **Exit proof:** utilisation test passes; Finance cannot see an unverified day.
 
-### Task 3.6 — `#91` Arcade and Bowling daily reports (`M` · 2d · Fullstack · MUST)
+### Task 3.6 — `#91` Bowling and Arcade daily reports (`M` · 2d · Fullstack · MUST)
 
 **Start gate:** `#30`, `#33`, `#89`. **Reqs:** AR §14, §1, §13. **Branch:** `feat/arcade-reports`.
 
-**Requirement rules (AR §14):** combined Arcade and Bowling revenue; separate daily sales; sales and usage by game or lane; highest and lowest performers; tickets issued, redeemed and unused; discounts, refunds and complimentary games; equipment faults, maintenance status and downtime; daily reconciliation discrepancies and follow-up actions.
+**Requirement rules (AR §14):** combined Bowling and Arcade revenue; separate daily sales; sales and usage by game or lane; highest and lowest performers; tickets issued, redeemed and unused; discounts, refunds and complimentary games; equipment faults, maintenance status and downtime; daily reconciliation discrepancies and follow-up actions.
 
 **Steps**
 - [ ] Report on `#30` with each section; reconciliation discrepancies from `#33`; cashier completes the reconciliation, the Arcade Manager reviews discrepancies, Finance gets financial exceptions
