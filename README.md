@@ -1,7 +1,7 @@
 # Prince — KU Venue PMS Tasks & Milestone Completion Tracker (v2, updated 09/12/2026)
 
 > **Owner:** Nziza Prince (`@prince23140-lab` · Fullstack)
-> **Repo:** `INN-SYNC-LTD/ku`, pulled at `main` commit `f63aed5` (merge of PR #105). Git identity: GitHub `prince23140-lab` (never the GitLab `prince.nziza@wiredin.rw`).
+> **Repo:** `INN-SYNC-LTD/ku`, latest `origin/main` `70e2d32` (`#71` PR `#106` merged, `#39` PR `#107` merged, `#27`/`#112` KU `Icon` set merged). Git identity: GitHub `prince23140-lab` (never the GitLab `prince.nziza@wiredin.rw`).
 > **Reference only:** `inn-hms` (read it, never edit it; its Docker stack is not needed to run `ku`).
 > **Scope:** 32 issues (26 go-live: `#71`–`#96` | 6 phase 2: `#97`–`#102`). **WIP limit:** two issues in progress.
 > **Go-live:** fixed at Friday `08/01/2027` (`PLAN.md`, commit "go-live date fixed at 8 January 2027").
@@ -14,7 +14,7 @@
 - The base code is in `ku`. HMS was copied, hotel rooms removed (`#22`), and the core is merged: standalone profile (`#23`), venue permissions and roles (`#24`), approval engine (`#25`), audit and correction rule (`#26`), payments core (`#28`), shared screens (payment window, payable summary, history panel, approvals).
 - `docs/contracts.md` (how a module plugs in) and `docs/ui-conventions.md` now exist. Every task below follows them.
 - Node is **22** (`.nvmrc`). The dev database is `npm run infra` (PostgreSQL 15 in Docker, port 5438). There is no Redis and no MinIO in `ku`.
-- Not in the repo yet: facilities and time slots (`#40`), numbering and files (`#39`), printing (`#41`), walk-in backend (`#42`), event/quotation/ticket backends (`#43`–`#45`), Settings (`#31`), notifications (`#46`), reporting framework (`#30`), reconciliation (`#33`). No table exists yet for facilities, walk-ins, tickets, sports or arcade.
+- Not in the repo yet (as of `origin/main` `70e2d32`): facilities and time slots (`#40`), printing (`#41`), walk-in backend (`#42`), event/quotation/ticket backends (`#43`–`#45`), Settings (`#31`), notifications (`#46`), reporting framework (`#30`), reconciliation (`#33`). **Merged since v1:** `#39` numbering & disk files (`#107`), `#28` charges (`#108`), `#27`/`#112` UI shell & KU `Icon` set, `#71` Restaurant POS port (`#106` + `#113`). No table exists yet for facilities, walk-ins, tickets, sports or arcade.
 - Parked (code kept as a pattern, routes refused): `SPA` (health club) and `BANQUETING`. Do not switch them on. `housekeeping` is in the repo but not mounted (its tasks hang off rooms until `#47`).
 - Existing building blocks you will use: permission resources `FACILITY`, `WALK_IN`, `SPORTS`, `ARCADE`, `EVENT_BOOKING`, `QUOTATION`, `EVENT_TICKET`, `COMPLAINT`, `ASSET`; approval types `QUOTATION`, `DISCOUNT`, `COMPLIMENTARY`, `REFUND`, `PAYMENT_CORRECTION`, `OVERLAP_EXCEPTION`, `EARLY_BOOKING`, `PRICE_CHANGE`, `LATE_RESCHEDULE`, `CREDIT_REINSTATEMENT`, `ASSET_TRANSFER`, `ASSET_DISPOSAL`, `ASSET_WRITE_OFF`; payment methods `CASH`, `MOMO`, `CARD`, `BANK_TRANSFER`, `PURCHASE_ORDER`; launcher tiles for Sports and Arcade.
 - POS still carries hotel code (folio posting, meal plan, charge-to-room). `#71` removes it.
@@ -26,7 +26,7 @@
 | Stage | Milestone | Due | Issues (execution order) | Est. days | Done | Status |
 |---|---|---|---|---:|---:|---|
 | 0 | Pre-flight and setup | now | machine, access, reading, plan comments, `#22` (merged) | n/a | 2 / 7 | `[ ]` In progress |
-| 1 | **W1:** Foundation and first money | 18/12/2026 | `#71`, `#72`, `#74`, `#73`, `#75` | 11 (8 working days left) | 0 / 5 | `[ ]` Not started |
+| 1 | **W1:** Foundation and first money | 18/12/2026 | `#71` (merged `#106`), `#72`, `#74`, `#73`, `#75` | 11 (7 working days left) | 1 / 5 | `[ ]` In progress |
 | 2 | **W2:** Bookings, tickets and arcade sales | 24/12/2026 | `#81`, `#82`, `#77`, `#78`, `#80`, `#79`, `#76`, `#85`, `#83`, `#84` | 18 (about 4 working days) | 0 / 10 | `[ ]` Not started |
 | 3 | **W3:** Operations, assets, reconciliation and reports | 31/12/2026 | `#89`, `#88`, `#86`, `#87`, `#90`, `#91`, `#94`, `#92`, `#93`, `#95`, `#96` | 20 (about 4 working days) | 0 / 11 | `[ ]` Not started |
 | 4 | **W4:** UAT and go-live at Kigali Universe | 08/01/2027 | UAT support, `type:bug` fixes, `#35` configuration | n/a | 0 / 5 | `[ ]` Not started |
@@ -157,8 +157,8 @@
 - [x] B8 tests: **all green** after `#108` `ChargesService` integration + review fixes — `npm run migrate` (`20261209150000_payable_charges`, 237/237); backend + frontend `typecheck` PASS; `nest build` + `next build` (107/107 routes) PASS; POS + hotels unit suite `66/66` (`539/539`); PostgreSQL integration `2/2` (`38/38` across `pos.e2e-spec.ts` + `money-core.e2e-spec.ts`); changed-line coverage vs `origin/main`: `147/147` (`100.0%`, `0` unmeasured files); live tenant isolation `41/41`
 - [x] Phone width layout verified intact (`pos/page.tsx` mobile ticket sheet + bottom tab bar); zero "Hotel" or room wording in POS UI; all review leftovers removed (`hotels.service.ts` `ROOM_SERVICE_CHARGE_KEY` + `TILL_SETTING_KEYS`, `room-service-charge.ts`, dead `findActiveGuests`, X/Z `receipt-print.tsx` room-posting lines, `pos-settings-panel.tsx` hotel wording, `tsconfig.json`/`eslint.config.mjs` reverted to `origin/main`, `docs/user-manual/pos.md` cleaned)
 - [ ] Staging smoke with a printer (blocked on `#41`): order → settle → print; open and close a cashier shift with blind count; X and Z reports
-- [ ] C1–C7: user manual created (`docs/user-manual/pos.md`); all local automated gates green; awaiting GitHub PR (`Closes #71`), CI run, and lead review
-- [ ] C1–C7: user manual created (`docs/user-manual/pos.md`); all local automated gates green; awaiting commit/push, PR description + screenshots + UI sign-off request (`Closes #71`), CI run, and lead review
+- [x] C1–C5: user manual created (`docs/user-manual/pos.md`), PR `#106` reviewed & **merged into `origin/main`** (`550196a`, follow-up `#113` `70e2d32`)
+- [ ] C6: verify AC 1 on staging with a printer once `#41`/staging is up and tick the issue box
 
 **Edge cases to test:** settle a bill twice (second is refused or idempotent); refund over the paid amount; close a shift with a cash difference (shown, never adjusted); an order on an outlet the user cannot access.
 **Exit proof:** a restaurant bill is ordered, settled and printed on staging; an F&B bill charged to a confirmed event shows on that booking's statement (or the written deferral to `#43`).
